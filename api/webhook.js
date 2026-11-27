@@ -1,4 +1,3 @@
-
 import axios from 'axios';
 import { MongoClient } from 'mongodb';
 import { waitUntil } from '@vercel/functions';
