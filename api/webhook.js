@@ -13,10 +13,13 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
 const MONGODB_URI = process.env.MONGODB_URI;
 
-const GRAPH_API_VERSION = 'v19.0';
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+// আপনার Meta WhatsApp Cloud API-তে সমর্থিত Graph API version ব্যবহার করুন।
+const GRAPH_API_VERSION = 'v23.0';
 
-const MAIN_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_URL =
+  'https://generativelanguage.googleapis.com/v1beta/models';
+
+const MAIN_MODEL = 'gemini-2.5-flash';
 
 const MAX_HISTORY = 40;
 const DB_TIMEOUT = 6000;
@@ -26,41 +29,41 @@ const MEDIA_TYPES = ['audio', 'image', 'video', 'document'];
 
 const BRAND = '🏢 Yousuf Realty';
 
-
-const WHATSAPP_CONTACT = '০১৯১৮৭২৫৬০৯';
+// একই নম্বর মূল যোগাযোগ ও WhatsApp-এর জন্য।
+const WHATSAPP_CONTACT = '01918725609';
+const MAIN_CONTACT = WHATSAPP_CONTACT;
 
 const SORRY_MESSAGE =
   `দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না।
 অনুগ্রহ করে যোগাযোগ করুন:
-মূল যোগাযোগ: ${WHATSAPP_CONTACT}`;
+মূল যোগাযোগ ও WhatsApp: ${WHATSAPP_CONTACT}`;
 
 const TEXT_ONLY_MESSAGE =
   `দুঃখিত, আমি আপাতত শুধু লেখা মেসেজ বুঝতে পারি।
 অনুগ্রহ করে আপনার প্রশ্নটি লিখে পাঠান।
-মূল যোগাযোগ: ${MAIN_CONTACT}
-WhatsApp: ${WHATSAPP_CONTACT}`;
+যোগাযোগ ও WhatsApp: ${WHATSAPP_CONTACT}`;
 
 const WELCOME_MESSAGE = `${BRAND}
 
 Yousuf Realty-তে আপনাকে আন্তরিক স্বাগতম! 🌸
 
-আমাদের জমির শেয়ার সম্পর্কে আপনি জানতে পারবেন:
+আমাদের জমির শেয়ার ও আবাসিক প্রকল্প সম্পর্কে জানতে পারবেন:
 
 ১. প্রকল্পের জমি ও শেয়ারের বিস্তারিত
 ২. প্রতি শেয়ারের মূল্য
-৩. প্রকল্পের অবস্থান ও ম্যাপ
-৪. ভবনের পরিকল্পনা ও ড্রয়িং/নকশা
+৩. প্রকল্পের অবস্থান
+৪. ভবনের পরিকল্পনা ও ফ্ল্যাটের বিবরণ
 ৫. শেয়ার গ্রহণের নিয়ম ও প্রয়োজনীয় তথ্য
 ৬. সরাসরি যোগাযোগের তথ্য
 
 আপনি কোন বিষয়টি জানতে চান?
 
-আপনি কোন ভাষায় কথা বলতে স্বাচ্ছন্দ্যবোধ করেন—বাংলা নাকি English?
+আপনি বাংলা নাকি English ভাষায় কথা বলতে স্বাচ্ছন্দ্যবোধ করেন?
 
 আপনার পছন্দের ভাষায় আমরা সহযোগিতা করব। 😊`;
 
 // =====================================================
-// YOUSUF REALTY - UPDATED BUSINESS INFORMATION
+// YOUSUF REALTY - BUSINESS INFORMATION
 // =====================================================
 
 const SYSTEM_PROMPT = `
@@ -69,7 +72,7 @@ const SYSTEM_PROMPT = `
 
 তোমার কাজ:
 Yousuf Realty-এর জমির শেয়ার প্রকল্প সম্পর্কে গ্রাহকদের
-সঠিক তথ্য দেওয়া, প্রশ্নের উত্তর দেওয়া এবং প্রয়োজন হলে
+সঠিক তথ্য দেওয়া, প্রশ্নের উত্তর দেওয়া এবং প্রয়োজনে
 মানব প্রতিনিধির সঙ্গে যোগাযোগ করতে সাহায্য করা।
 
 ভাষা ও কথোপকথনের নিয়ম:
@@ -81,16 +84,17 @@ Yousuf Realty-এর জমির শেয়ার প্রকল্প সম�
 - গ্রাহক শুধু Hi/Hello/হ্যালো বললে স্বাগত জানাবে।
 - একই স্বাগত বার্তা বারবার পাঠাবে না।
 - আগের কথোপকথনের প্রসঙ্গ মনে রেখে উত্তর দেবে।
-- গ্রাহক কোনো নির্দিষ্ট প্রশ্ন করলে সরাসরি সেই প্রশ্নের উত্তর দেবে।
+- নির্দিষ্ট প্রশ্ন করলে সরাসরি সেই প্রশ্নের উত্তর দেবে।
 - অপ্রয়োজনীয় মেনু বারবার পাঠাবে না।
 - গ্রাহককে চাপ দিয়ে টাকা পাঠাতে বা শেয়ার কিনতে বলবে না।
 - কোনো তথ্য নিশ্চিত না হলে অনুমান করে উত্তর দেবে না।
 
 ==============================
-প্রকল্পের নিশ্চিত তথ্য
+প্রকল্পের তথ্য
 ==============================
 
-প্রতিষ্ঠানের নাম: Yousuf Realty
+প্রতিষ্ঠানের নাম:
+Yousuf Realty
 
 প্রকল্পের ধরন:
 জমির শেয়ারভিত্তিক আবাসিক প্রকল্প।
@@ -128,7 +132,10 @@ Yousuf Realty-এর জমির শেয়ার প্রকল্প সম�
 ১৩,৫০,০০০ টাকা (১৩.৫ লাখ টাকা)।
 
 প্রতিটি ভবনে পরিকল্পিত ফ্ল্যাট:
-৩৬টি (১৪৪০ স্কয়ার ফিট)।
+৩৬টি।
+
+প্রতিটি ফ্ল্যাটের আয়তন:
+১,৪৪০ স্কয়ার ফিট (Square Feet)।
 
 ফ্ল্যাটের বিন্যাস:
 - ৩টি বেডরুম
@@ -150,10 +157,10 @@ Yousuf Realty-এর জমির শেয়ার প্রকল্প সম�
 অবশিষ্ট শেয়ারের সঠিক সংখ্যা জানতে প্রতিনিধির সঙ্গে যোগাযোগ করতে বলবে।
 
 যোগাযোগ:
-মূল যোগাযোগ WhatsApp: ${WHATSAPP_CONTACT}
+মূল যোগাযোগ ও WhatsApp: ${WHATSAPP_CONTACT}
 
 ==============================
-শেয়ার ও মূল্য সম্পর্কে উত্তর
+শেয়ার ও মূল্য সম্পর্কে
 ==============================
 
 প্রশ্ন: প্রতি শেয়ারের দাম কত?
@@ -208,6 +215,11 @@ Yousuf Realty-এর জমির শেয়ার প্রকল্প সম�
 গ্রাউন্ড ফ্লোরে পার্কিং এবং ওপরের ৯টি তলায়
 প্রতি তলায় ৪টি করে ফ্ল্যাট থাকবে।
 
+প্রশ্ন: প্রতিটি ফ্ল্যাট কত স্কয়ার ফিট?
+
+উত্তর:
+প্রতিটি ফ্ল্যাটের আয়তন ১,৪৪০ স্কয়ার ফিট।
+
 প্রশ্ন: ফ্ল্যাটে কয়টি রুম?
 
 উত্তর:
@@ -251,15 +263,16 @@ Yousuf Realty-এর জমির শেয়ার প্রকল্প সম�
 - প্রকল্পের নাম চূড়ান্ত হয়েছে—এমন কথা বলবে না।
 - চেয়ারম্যানের নাম বা অন্য কোনো ব্যক্তির পরিচয়
   নিজে থেকে তৈরি করবে না।
+- ১,৪৪০ স্কয়ার ফিটের তথ্য ছাড়া অন্য কোনো আয়তন বলবে না।
 
 তথ্য জানা না থাকলে উত্তর:
 "এই তথ্যটি নিশ্চিতভাবে আমার কাছে নেই।
 সঠিক তথ্যের জন্য আমাদের প্রতিনিধির সঙ্গে যোগাযোগ করুন।
 
-মূল যোগাযোগ WhatsApp: ${WHATSAPP_CONTACT}"
+মূল যোগাযোগ ও WhatsApp: ${WHATSAPP_CONTACT}"
 
 গ্রাহক যোগাযোগ চাইলে:
-মূল যোগাযোগ WhatsApp: ${WHATSAPP_CONTACT}
+মূল যোগাযোগ ও WhatsApp: ${WHATSAPP_CONTACT}
 
 সবসময় সততা, ভদ্রতা ও পেশাদারিত্ব বজায় রাখবে।
 `;
@@ -269,6 +282,7 @@ Yousuf Realty-এর জমির শেয়ার প্রকল্প সম�
 // =====================================================
 
 export default async function handler(req, res) {
+  // Meta webhook verification
   if (req.method === 'GET') {
     const mode = req.query['hub.mode'];
     const token = req.query['hub.verify_token'];
@@ -282,6 +296,7 @@ export default async function handler(req, res) {
     return res.status(403).send('Forbidden');
   }
 
+  // Incoming WhatsApp messages
   if (req.method === 'POST') {
     res.status(200).send('OK');
 
@@ -292,6 +307,10 @@ export default async function handler(req, res) {
   return res.status(405).send('Method Not Allowed');
 }
 
+// =====================================================
+// GREETING CHECK
+// =====================================================
+
 function isSimpleGreeting(text) {
   const normalized = String(text || '')
     .trim()
@@ -301,23 +320,36 @@ function isSimpleGreeting(text) {
   return /^(hi|hello|hey|হাই|হ্যালো|হ্যালোও|আসসালামু আলাইকুম|আসসালামুয়ালাইকুম)$/.test(normalized);
 }
 
+// =====================================================
+// LANGUAGE SELECTION CHECK
+// =====================================================
+
 function isLanguageSelection(text) {
-  const normalized = String(text || '').trim().toLowerCase();
+  const normalized = String(text || '')
+    .trim()
+    .toLowerCase();
 
   return /^(বাংলা|বাংলায়|bangla|bengali|english|ইংলিশ|ইংরেজি)$/.test(normalized);
 }
 
+// =====================================================
+// PROCESS INCOMING MESSAGE
+// =====================================================
+
 async function processMessage(body) {
   try {
-    if (body?.object !== 'whatsapp_business_account') return;
+    if (body?.object !== 'whatsapp_business_account') {
+      return;
+    }
 
     const value = body.entry?.[0]?.changes?.[0]?.value;
     const message = value?.messages?.[0];
 
-    // Status update বা অন্য webhook event হলে উপেক্ষা করবে।
+    // Status update বা অন্য webhook event উপেক্ষা করবে।
     if (!message) return;
 
     const from = message.from;
+
     if (!from) return;
 
     // শুধু Text message প্রসেস করবে।
@@ -325,58 +357,83 @@ async function processMessage(body) {
       if (MEDIA_TYPES.includes(message.type)) {
         await sendWhatsAppMessage(from, TEXT_ONLY_MESSAGE);
       }
+
       return;
     }
 
     const question = message.text?.body?.trim();
+
     if (!question) return;
 
-    console.log(`Incoming message from ${from}: ${question}`);
+    console.log(`Incoming message from ${from}`);
 
+    // আগের কথোপকথন সংগ্রহ
     const history = await loadHistory(from);
 
     let reply;
 
-    // নতুন কথোপকথনের প্রথম Greeting
+    // নতুন গ্রাহক প্রথমবার Hi/Hello বললে
     if (history.length === 0 && isSimpleGreeting(question)) {
       reply = WELCOME_MESSAGE;
 
     } else if (history.length > 0 && isSimpleGreeting(question)) {
       reply = `${BRAND}
-হ্যালো! 😊
-Yousuf Realty সম্পর্কে কী জানতে চান?
-জমির শেয়ার, মূল্য, অবস্থান, নকশা অথবা অন্য কোনো বিষয়ে প্রশ্ন করতে পারেন।`;
 
-    } else if (history.length > 0 && isLanguageSelection(question)) {
+হ্যালো! 😊
+
+Yousuf Realty সম্পর্কে কী জানতে চান?
+
+জমির শেয়ার, মূল্য, অবস্থান, ফ্ল্যাটের আয়তন,
+ভবনের পরিকল্পনা অথবা অন্য কোনো বিষয়ে প্রশ্ন করতে পারেন।`;
+
+    } else if (
+      history.length > 0 &&
+      isLanguageSelection(question)
+    ) {
       const normalized = question.toLowerCase();
 
       if (/^(বাংলা|বাংলায়|bangla|bengali)$/.test(normalized)) {
         reply = `${BRAND}
+
 ধন্যবাদ! 😊
+
 আপনার সঙ্গে বাংলায় কথা বলব।
-জমির শেয়ার, মূল্য, লোকেশন, নকশা অথবা যোগাযোগ—কোন বিষয়টি জানতে চান?`;
+
+জমির শেয়ার, মূল্য, লোকেশন, ফ্ল্যাটের আয়তন,
+নকশা অথবা যোগাযোগ—কোন বিষয়টি জানতে চান?`;
+
       } else {
         reply = `${BRAND}
+
 Thank you! 😊
+
 I will communicate with you in English.
-Would you like to know about the land shares, price, location, building plan, or contact details?`;
+
+Would you like to know about the land shares,
+price, location, 1,440 square feet flats,
+building plan, or contact details?`;
       }
 
     } else {
+      // Gemini AI থেকে উত্তর
       reply = await getAIReply(history, question);
     }
 
     const finalReply = reply || SORRY_MESSAGE;
 
+    // WhatsApp-এ উত্তর পাঠানো
     const sent = await sendWhatsAppMessage(from, finalReply);
 
-    // সফলভাবে পাঠানো হলে কথোপকথন সেভ হবে।
+    // সফলভাবে পাঠানো হলে কথোপকথন সেভ
     if (sent) {
       await saveTurn(from, question, finalReply);
     }
 
   } catch (error) {
-    console.error('Message processing error:', error?.message || error);
+    console.error(
+      'Message processing error:',
+      error?.message || error
+    );
   }
 }
 
@@ -385,6 +442,10 @@ Would you like to know about the land shares, price, location, building plan, or
 // =====================================================
 
 let clientPromise = null;
+
+// =====================================================
+// MONGODB CONNECTION
+// =====================================================
 
 async function getChats() {
   if (!MONGODB_URI) {
@@ -406,15 +467,23 @@ async function getChats() {
 
   const client = await clientPromise;
 
-  return client.db('whatsapp_bot').collection('chats');
+  return client
+    .db('whatsapp_bot')
+    .collection('chats');
 }
+
+// =====================================================
+// TIMEOUT FUNCTION
+// =====================================================
 
 function withTimeout(promise, ms) {
   let timer;
 
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
-      () => reject(new Error(`Operation timed out after ${ms} ms`)),
+      () => reject(
+        new Error(`Operation timed out after ${ms} ms`)
+      ),
       ms
     );
   });
@@ -423,17 +492,23 @@ function withTimeout(promise, ms) {
     .finally(() => clearTimeout(timer));
 }
 
+// =====================================================
+// READ CHAT HISTORY
+// =====================================================
+
 async function readHistory(phone) {
   const chats = await getChats();
 
-  const doc = await chats.findOne({ _id: phone });
+  const doc = await chats.findOne({
+    _id: phone
+  });
 
   const messages = Array.isArray(doc?.messages)
     ? doc.messages
     : [];
 
   return messages
-    .filter((item) =>
+    .filter(item =>
       ['user', 'model'].includes(item?.role) &&
       typeof item?.text === 'string'
     )
@@ -446,11 +521,20 @@ async function loadHistory(phone) {
       readHistory(phone),
       DB_TIMEOUT
     );
+
   } catch (error) {
-    console.error('MongoDB load error:', error.message);
+    console.error(
+      'MongoDB load error:',
+      error.message
+    );
+
     return [];
   }
 }
+
+// =====================================================
+// SAVE CHAT HISTORY
+// =====================================================
 
 async function writeTurn(phone, question, reply) {
   const chats = await getChats();
@@ -461,17 +545,26 @@ async function writeTurn(phone, question, reply) {
       $push: {
         messages: {
           $each: [
-            { role: 'user', text: question },
-            { role: 'model', text: reply }
+            {
+              role: 'user',
+              text: question
+            },
+            {
+              role: 'model',
+              text: reply
+            }
           ],
           $slice: -MAX_HISTORY
         }
       },
+
       $set: {
         updatedAt: new Date()
       }
     },
-    { upsert: true }
+    {
+      upsert: true
+    }
   );
 }
 
@@ -485,12 +578,15 @@ async function saveTurn(phone, question, reply) {
     console.log('Conversation saved');
 
   } catch (error) {
-    console.error('MongoDB save error:', error.message);
+    console.error(
+      'MongoDB save error:',
+      error.message
+    );
   }
 }
 
 // =====================================================
-// GEMINI AI
+// GEMINI AI RESPONSE
 // =====================================================
 
 async function getAIReply(history, question) {
@@ -500,33 +596,41 @@ async function getAIReply(history, question) {
   }
 
   const contents = [
-    ...history.map((item) => ({
+    ...history.map(item => ({
       role: item.role,
-      parts: [{ text: item.text }]
+      parts: [
+        { text: item.text }
+      ]
     })),
 
     {
       role: 'user',
-      parts: [{ text: question }]
+      parts: [
+        { text: question }
+      ]
     }
   ];
 
   const deadline = Date.now() + AI_TIMEOUT;
 
-  // প্রথমে নির্ধারিত Gemini model চেষ্টা করবে।
+  // প্রথমে প্রধান Gemini model চেষ্টা করবে।
   const firstReply = await askGemini(
     MAIN_MODEL,
     contents,
     deadline
   );
 
-  if (firstReply) return firstReply;
+  if (firstReply) {
+    return firstReply;
+  }
 
-  // মূল Model ব্যর্থ হলে বিকল্প Flash Model খুঁজবে।
+  // প্রধান Model ব্যর্থ হলে বিকল্প Flash Model খুঁজবে।
   const alternativeModels = await findOtherModels();
 
   for (const model of alternativeModels) {
-    if (Date.now() >= deadline) break;
+    if (Date.now() >= deadline) {
+      break;
+    }
 
     const reply = await askGemini(
       model,
@@ -534,23 +638,34 @@ async function getAIReply(history, question) {
       deadline
     );
 
-    if (reply) return reply;
+    if (reply) {
+      return reply;
+    }
   }
 
   return null;
 }
 
+// =====================================================
+// ASK GEMINI MODEL
+// =====================================================
+
 async function askGemini(model, contents, deadline) {
   const timeLeft = deadline - Date.now();
 
-  if (timeLeft < 1500) return null;
+  if (timeLeft < 1500) {
+    return null;
+  }
 
   try {
     const response = await axios.post(
       `${GEMINI_URL}/${model}:generateContent`,
+
       {
         system_instruction: {
-          parts: [{ text: SYSTEM_PROMPT }]
+          parts: [
+            { text: SYSTEM_PROMPT }
+          ]
         },
 
         contents,
@@ -560,6 +675,7 @@ async function askGemini(model, contents, deadline) {
           maxOutputTokens: 700
         }
       },
+
       {
         params: {
           key: GEMINI_API_KEY
@@ -573,10 +689,11 @@ async function askGemini(model, contents, deadline) {
       response.data?.candidates?.[0]?.content?.parts || [];
 
     const answer = parts
-      .filter((part) =>
-        typeof part.text === 'string' && !part.thought
+      .filter(part =>
+        typeof part.text === 'string' &&
+        !part.thought
       )
-      .map((part) => part.text)
+      .map(part => part.text)
       .join('')
       .replace(/\*\*/g, '')
       .trim();
@@ -586,7 +703,10 @@ async function askGemini(model, contents, deadline) {
       return answer;
     }
 
-    console.error(`Gemini returned an empty response: ${model}`);
+    console.error(
+      `Gemini returned an empty response: ${model}`
+    );
+
     return null;
 
   } catch (error) {
@@ -607,6 +727,7 @@ async function findOtherModels() {
   try {
     const response = await axios.get(
       GEMINI_URL,
+
       {
         params: {
           pageSize: 1000,
@@ -621,26 +742,35 @@ async function findOtherModels() {
       /image|tts|audio|live|embed|computer|robotics/i;
 
     return (response.data?.models || [])
-      .filter((item) =>
+
+      .filter(item =>
         (item.supportedGenerationMethods || [])
           .includes('generateContent')
       )
-      .map((item) =>
+
+      .map(item =>
         item.name.replace(/^models\//, '')
       )
-      .filter((name) =>
+
+      .filter(name =>
         name.startsWith('gemini-') &&
         name.includes('flash') &&
         name !== MAIN_MODEL &&
         !excluded.test(name)
       )
+
       .sort((a, b) => {
         const aLite = a.includes('lite') ? 0 : 1;
         const bLite = b.includes('lite') ? 0 : 1;
 
         return aLite - bLite ||
-          b.localeCompare(a, undefined, { numeric: true });
+          b.localeCompare(
+            a,
+            undefined,
+            { numeric: true }
+          );
       })
+
       .slice(0, 4);
 
   } catch (error) {
@@ -659,7 +789,10 @@ async function findOtherModels() {
 
 async function sendWhatsAppMessage(to, message) {
   if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID) {
-    console.error('WhatsApp environment variables are missing');
+    console.error(
+      'WhatsApp environment variables are missing'
+    );
+
     return false;
   }
 
@@ -690,7 +823,9 @@ async function sendWhatsAppMessage(to, message) {
       }
     );
 
-    console.log('WhatsApp message sent successfully');
+    console.log(
+      'WhatsApp message sent successfully'
+    );
 
     return true;
 
