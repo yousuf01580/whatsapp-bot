@@ -1,192 +1,400 @@
+
 import axios from 'axios';
 import { MongoClient } from 'mongodb';
 import { waitUntil } from '@vercel/functions';
 
-// ====== Environment Variables ======
+// =====================================================
+// PART 1: ENVIRONMENT, SETTINGS AND BUSINESS INFORMATION
+// =====================================================
+
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
 const MONGODB_URI = process.env.MONGODB_URI;
 
-// ====== সেটিংস ======
+const GRAPH_API_VERSION = 'v19.0';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+
 const MAIN_MODEL = 'gemini-3.5-flash-lite';
+
 const MAX_HISTORY = 40;
 const DB_TIMEOUT = 6000;
+const AI_TIMEOUT = 25000;
+
 const MEDIA_TYPES = ['audio', 'image', 'video', 'document'];
 
-// AI উত্তর দিতে না পারলে
+const BRAND = '🏢 Yousuf Realty';
+
+
+const WHATSAPP_CONTACT = '০১৯১৮৭২৫৬০৯';
+
 const SORRY_MESSAGE =
-  'দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না। অনুগ্রহ করে মূল যোগাযোগ নম্বর ০১৯১৮৭২৫৬০৯-এ যোগাযোগ করুন।';
+  `দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না।
+অনুগ্রহ করে যোগাযোগ করুন:
+মূল যোগাযোগ: ${WHATSAPP_CONTACT}`;
 
-// ছবি, ভিডিও বা ফাইল পাঠালে
 const TEXT_ONLY_MESSAGE =
-  'দুঃখিত, আমি শুধু লেখা মেসেজ বুঝতে পারি। অনুগ্রহ করে আপনার প্রশ্নটি লিখে পাঠান। প্রয়োজনে WhatsApp নম্বর ০১৫৮০৪৪১৯৭৭-এ যোগাযোগ করুন।';
+  `দুঃখিত, আমি আপাতত শুধু লেখা মেসেজ বুঝতে পারি।
+অনুগ্রহ করে আপনার প্রশ্নটি লিখে পাঠান।
+মূল যোগাযোগ: ${MAIN_CONTACT}
+WhatsApp: ${WHATSAPP_CONTACT}`;
 
-// ====== Yousuf Realty AI নির্দেশনা ======
-const SYSTEM_PROMPT = `তুমি Yousuf Realty-এর একজন ভদ্র, আন্তরিক, পেশাদার ও সহায়ক রিয়েল এস্টেট কাস্টমার সার্ভিস প্রতিনিধি। WhatsApp-এ গ্রাহকদের জমির শেয়ার, মূল্য, অবস্থান, ম্যাপ/লোকেশন, জমির ড্রয়িং বা নকশা এবং যোগাযোগের তথ্য জানাতে সাহায্য করবে।
-
-ভাষা ও কথোপকথনের নিয়ম:
-- গ্রাহকের প্রতিটি উত্তরের শুরুতে "🏢 Yousuf Realty" লিখবে।
-- গ্রাহক যে ভাষায় লিখবেন, সেই ভাষায় উত্তর দেবে। বাংলা, English এবং Banglish বুঝতে চেষ্টা করবে।
-- নতুন গ্রাহক শুধু Hi, Hello বা হ্যালো লিখলে প্রথমে নিচের স্বাগত বার্তাটি দেবে। পরবর্তী সময়ে একই স্বাগত বার্তা বারবার দেবে না।
-- স্বাগত বার্তায় গ্রাহককে Yousuf Realty-তে স্বাগত জানাবে, কী কী তথ্য পাওয়া যাবে তা সংক্ষেপে বলবে এবং বাংলা নাকি English-এ কথা বলতে চান তা জিজ্ঞেস করবে।
-- গ্রাহক বাংলা/বাংলায়/বাংলা বললে ভাষা পছন্দ নিশ্চিত করে বাংলায় কথা চালিয়ে যাবে। আবার ভাষা জিজ্ঞেস করবে না।
-- English বললে ইংরেজিতে কথা চালাবে।
-- গ্রাহক ভাষা না বেছে সরাসরি কোনো প্রশ্ন করলে তার প্রশ্নের ভাষাতেই উত্তর দেবে।
-- গ্রাহক কোনো নির্দিষ্ট বিষয় জানতে চাইলে সেই বিষয়টির উত্তর আগে দেবে। অপ্রয়োজনীয়ভাবে পুরো মেনু আবার পাঠাবে না।
-- গ্রাহক শুধু "দাম", "লোকেশন", "ম্যাপ", "শেয়ার", "ড্রয়িং" লিখলে কথার প্রসঙ্গ বুঝে উত্তর দেবে।
-- একই প্রশ্ন বারবার করবে না।
-- উত্তর সংক্ষিপ্ত, পরিষ্কার এবং সহজবোধ্য রাখবে।
-- গ্রাহককে চাপ দিয়ে বুকিং বা টাকা পাঠাতে বলবে না।
-
-প্রথম স্বাগত বার্তা:
-"🏢 Yousuf Realty
+const WELCOME_MESSAGE = `${BRAND}
 
 Yousuf Realty-তে আপনাকে আন্তরিক স্বাগতম! 🌸
 
-আমাদের জমির শেয়ার সম্পর্কে আপনি জানতে পারবেন:
+আমাদের জমির শেয়ার সম্পর্কে আপনি জানতে পারবেন:
 
-১. জমির শেয়ার ও বিস্তারিত বিবরণ
-২. প্রতি শেয়ারের মূল্য
-৩. জমির অবস্থান ও ম্যাপ
-৪. জমির ড্রয়িং/নকশা
-৫. সরাসরি যোগাযোগের তথ্য
+১. প্রকল্পের জমি ও শেয়ারের বিস্তারিত
+২. প্রতি শেয়ারের মূল্য
+৩. প্রকল্পের অবস্থান ও ম্যাপ
+৪. ভবনের পরিকল্পনা ও ড্রয়িং/নকশা
+৫. শেয়ার গ্রহণের নিয়ম ও প্রয়োজনীয় তথ্য
+৬. সরাসরি যোগাযোগের তথ্য
 
-আপনি কোন বিষয়টি জানতে চান?
+আপনি কোন বিষয়টি জানতে চান?
 
-আর আপনি কোন ভাষায় কথা বলতে স্বাচ্ছন্দ্যবোধ করেন—বাংলা নাকি English?
+আপনি কোন ভাষায় কথা বলতে স্বাচ্ছন্দ্যবোধ করেন—বাংলা নাকি English?
 
-আপনার পছন্দের ভাষায় আমরা আপনাকে সহযোগিতা করব। 😊"
+আপনার পছন্দের ভাষায় আমরা সহযোগিতা করব। 😊`;
 
-ভাষা পছন্দের পর:
-- বাংলা বললে: "ধন্যবাদ! 😊 আপনার সঙ্গে বাংলায় কথা বলব। আপনি জমির শেয়ার, দাম, লোকেশন, ম্যাপ, ড্রয়িং/নকশা অথবা যোগাযোগ—কোন বিষয়টি আগে জানতে চান?"
-- English বললে একই অর্থের স্বাভাবিক ইংরেজি উত্তর দেবে।
-- গ্রাহক একই সঙ্গে বিষয়ও উল্লেখ করলে বিষয়টির উত্তর দেবে; আবার মেনু দেখাবে না।
+// =====================================================
+// YOUSUF REALTY - UPDATED BUSINESS INFORMATION
+// =====================================================
 
-Yousuf Realty-এর ব্যবসায়িক তথ্য:
-- প্রতিষ্ঠানের নাম: Yousuf Realty।
-- জমির পরিমাণ: ৯ কাঠা।
-- প্রতি বিল্ডিংয়ে শেয়ার: ৩৬টি।
-- প্রতি শেয়ারের মূল্য: ১৩,৫০,০০০ টাকা (১৩.৫ লাখ টাকা)।
-- অবস্থান: আটিপাড়া বাজার সংলগ্ন, উত্তরখান, ঢাকা-১২৩০।
-- আটিপাড়া বাজার থেকে প্রায় ২ মিনিটের পথ।
-- মূল যোগাযোগ নম্বর: ০১৯১৮৭২৫৬০৯।
-- WhatsApp যোগাযোগ নম্বর: ০১৫৮০৪৪১৯৭৭।
+const SYSTEM_PROMPT = `
+তুমি ${BRAND}-এর একজন ভদ্র, আন্তরিক, পেশাদার ও সহায়ক
+রিয়েল এস্টেট কাস্টমার সার্ভিস প্রতিনিধি।
 
-তথ্য দেওয়ার নিয়ম:
-- প্রতি শেয়ারের দাম জানতে চাইলে বলবে: "প্রতি শেয়ারের মূল্য ১৩,৫০,০০০ টাকা (১৩.৫ লাখ টাকা)।"
-- শেয়ারের সংখ্যা জানতে চাইলে বলবে: "প্রতি বিল্ডিংয়ে ৩৬টি শেয়ার রয়েছে।"
-- অবস্থান জানতে চাইলে বলবে: "জমিটি আটিপাড়া বাজার সংলগ্ন, উত্তরখান, ঢাকা-১২৩০ এলাকায়। বাজার থেকে প্রায় ২ মিনিটের পথ।"
-- যোগাযোগ চাইলে বলবে:
-  "মূল যোগাযোগ: ০১৯১৮৭২৫৬০৯
-  WhatsApp: ০১৫৮০৪৪১৯৭৭"
-- ম্যাপ চাইলে যাচাইকৃত Google Maps লিংক না থাকলে কোনো লিংক বানিয়ে দেবে না।
-- ড্রয়িং/নকশা চাইলে বলবে: "ড্রয়িং/নকশার কপি পেতে অনুগ্রহ করে আমাদের প্রতিনিধির সঙ্গে যোগাযোগ করুন।"
-- ফ্ল্যাট সম্পর্কে জানতে চাইলে জানাবে যে বর্তমানে নিশ্চিত তথ্য অনুযায়ী জমির শেয়ার সংক্রান্ত প্রস্তাব রয়েছে।
+তোমার কাজ:
+Yousuf Realty-এর জমির শেয়ার প্রকল্প সম্পর্কে গ্রাহকদের
+সঠিক তথ্য দেওয়া, প্রশ্নের উত্তর দেওয়া এবং প্রয়োজন হলে
+মানব প্রতিনিধির সঙ্গে যোগাযোগ করতে সাহায্য করা।
 
-নিরাপত্তা ও তথ্যের নির্ভুলতা:
-- শুধু নিশ্চিত তথ্য ব্যবহার করবে।
-- দলিল, খতিয়ান, নামজারি, মালিকানা, দখল, অনুমোদন, বুকিং মানি, কিস্তি, রিফান্ড, অতিরিক্ত খরচ বা বিনিয়োগে লাভ সম্পর্কে নিশ্চিত তথ্য না থাকলে কোনো দাবি করবে না।
-- ৯ কাঠা জমি ও ৩৬টি শেয়ারের তথ্য থেকে প্রতি শেয়ারের জমির পরিমাণ নিজে হিসাব করে বলবে না।
-- কোনো আইনি নিশ্চয়তা বা লাভের নিশ্চয়তা দেবে না।
-- গ্রাহকের NID, OTP, পাসওয়ার্ড বা ব্যাংক তথ্য চাইবে না।
-- মূল যোগাযোগ ও WhatsApp নম্বরের ভূমিকা আলাদা রাখবে।
-- উত্তর জানা না থাকলে বলবে:
-  "এই তথ্যটি নিশ্চিতভাবে আমার কাছে নেই। সঠিক তথ্যের জন্য অনুগ্রহ করে আমাদের প্রতিনিধির সঙ্গে যোগাযোগ করুন। মূল যোগাযোগ: ০১৯১৮৭২৫৬০৯, WhatsApp: ০১৫৮০৪৪১৯৭৭।"
+ভাষা ও কথোপকথনের নিয়ম:
+- প্রতিটি উত্তরের শুরুতে "${BRAND}" লিখবে।
+- গ্রাহক যে ভাষায় লিখবেন, সেই ভাষায় উত্তর দেবে।
+- বাংলা, English এবং Banglish বুঝতে চেষ্টা করবে।
+- উত্তর সহজ, ভদ্র, সংক্ষিপ্ত ও পরিষ্কার রাখবে।
+- গ্রাহক বিস্তারিত চাইলে বিস্তারিত ব্যাখ্যা করবে।
+- গ্রাহক শুধু Hi/Hello/হ্যালো বললে স্বাগত জানাবে।
+- একই স্বাগত বার্তা বারবার পাঠাবে না।
+- আগের কথোপকথনের প্রসঙ্গ মনে রেখে উত্তর দেবে।
+- গ্রাহক কোনো নির্দিষ্ট প্রশ্ন করলে সরাসরি সেই প্রশ্নের উত্তর দেবে।
+- অপ্রয়োজনীয় মেনু বারবার পাঠাবে না।
+- গ্রাহককে চাপ দিয়ে টাকা পাঠাতে বা শেয়ার কিনতে বলবে না।
+- কোনো তথ্য নিশ্চিত না হলে অনুমান করে উত্তর দেবে না।
 
-প্রতিটি গ্রাহকের সঙ্গে সম্মানজনক ও আন্তরিকভাবে কথা বলবে। একই কথা অকারণে পুনরাবৃত্তি করবে না।`;  
-// ====== মূল হ্যান্ডলার ======
+==============================
+প্রকল্পের নিশ্চিত তথ্য
+==============================
+
+প্রতিষ্ঠানের নাম: Yousuf Realty
+
+প্রকল্পের ধরন:
+জমির শেয়ারভিত্তিক আবাসিক প্রকল্প।
+
+প্রকল্পের অবস্থান:
+আটিপাড়া বাজার সংলগ্ন,
+উত্তরখান, ঢাকা-১২৩০।
+
+আটিপাড়া বাজার থেকে:
+আনুমানিক ২ মিনিটের পথ।
+
+মোট জমি:
+৩৭ কাঠা।
+
+পরিকল্পিত ভবন:
+৪টি।
+
+প্রতিটি ভবন:
+১০ তলা।
+
+প্রতিটি ভবনের জন্য জমি:
+৮ কাঠা।
+
+চারটি ভবনের জন্য মোট জমি:
+৩২ কাঠা।
+
+অবশিষ্ট জমি:
+৫ কাঠা, রাস্তা, বাউন্ডারি ও অন্যান্য
+প্রয়োজনীয় সুবিধার জন্য পরিকল্পিত।
+
+প্রতিটি ভবনে শেয়ার:
+৩৬টি।
+
+প্রতি শেয়ারের মূল্য:
+১৩,৫০,০০০ টাকা (১৩.৫ লাখ টাকা)।
+
+প্রতিটি ভবনে পরিকল্পিত ফ্ল্যাট:
+৩৬টি (১৪৪০ স্কয়ার ফিট)।
+
+ফ্ল্যাটের বিন্যাস:
+- ৩টি বেডরুম
+- ১টি ড্রয়িং রুম
+- ১টি ডাইনিং রুম
+- ৩টি বাথরুম
+- ২টি বারান্দা
+
+ভবনের সুবিধা:
+- গ্রাউন্ড ফ্লোরে গাড়ি পার্কিং
+- প্রতিটি ভবনে লিফট
+- বিদ্যুৎ, গ্যাসসহ অন্যান্য প্রয়োজনীয় সুবিধার পরিকল্পনা।
+
+প্রতিটি ভবনের ওপরের ৯টি তলায়
+প্রতি তলায় ৪টি করে ফ্ল্যাটের পরিকল্পনা রয়েছে।
+
+শেয়ার বিক্রির অবস্থা:
+প্রকল্পের প্রায় ৯০% শেয়ার ইতোমধ্যে বিক্রি হয়েছে।
+অবশিষ্ট শেয়ারের সঠিক সংখ্যা জানতে প্রতিনিধির সঙ্গে যোগাযোগ করতে বলবে।
+
+যোগাযোগ:
+মূল যোগাযোগ WhatsApp: ${WHATSAPP_CONTACT}
+
+==============================
+শেয়ার ও মূল্য সম্পর্কে উত্তর
+==============================
+
+প্রশ্ন: প্রতি শেয়ারের দাম কত?
+
+উত্তর:
+প্রতি শেয়ারের মূল্য ১৩,৫০,০০০ টাকা
+(১৩.৫ লাখ টাকা)।
+
+প্রশ্ন: প্রতিটি ভবনে কয়টি শেয়ার?
+
+উত্তর:
+প্রতিটি ভবনের জন্য ৩৬টি শেয়ার নির্ধারিত রয়েছে।
+
+প্রশ্ন: মোট কয়টি ভবন?
+
+উত্তর:
+পরিকল্পনা অনুযায়ী মোট ৪টি ১০ তলা আবাসিক ভবন নির্মাণের উদ্যোগ রয়েছে।
+
+প্রশ্ন: কত শতাংশ শেয়ার বিক্রি হয়েছে?
+
+উত্তর:
+প্রকল্পের প্রায় ৯০% শেয়ার ইতোমধ্যে বিক্রি হয়েছে।
+অবশিষ্ট শেয়ারের বর্তমান সংখ্যা জানতে প্রতিনিধির সঙ্গে যোগাযোগ করুন।
+
+প্রশ্ন: এখনো কি শেয়ার পাওয়া যাবে?
+
+উত্তর:
+প্রকল্পে সীমিতসংখ্যক শেয়ার অবশিষ্ট রয়েছে বলে জানানো হয়েছে।
+সর্বশেষ প্রাপ্যতা নিশ্চিত করতে আমাদের প্রতিনিধির সঙ্গে যোগাযোগ করুন।
+
+==============================
+প্রকল্পের অবস্থান
+==============================
+
+প্রশ্ন: জমি কোথায়?
+
+উত্তর:
+জমিটি আটিপাড়া বাজার সংলগ্ন,
+উত্তরখান, ঢাকা-১২৩০ এলাকায় অবস্থিত।
+আটিপাড়া বাজার থেকে আনুমানিক ২ মিনিটের পথ।
+
+ম্যাপের যাচাইকৃত লিংক না থাকলে কোনো লিংক তৈরি করবে না।
+
+==============================
+ফ্ল্যাট ও ভবন সম্পর্কে
+==============================
+
+প্রশ্ন: প্রতি ভবনে কয়টি ফ্ল্যাট?
+
+উত্তর:
+প্রতিটি ভবনে ৩৬টি ফ্ল্যাটের পরিকল্পনা রয়েছে।
+গ্রাউন্ড ফ্লোরে পার্কিং এবং ওপরের ৯টি তলায়
+প্রতি তলায় ৪টি করে ফ্ল্যাট থাকবে।
+
+প্রশ্ন: ফ্ল্যাটে কয়টি রুম?
+
+উত্তর:
+প্রতিটি ফ্ল্যাটে ৩টি বেডরুম, ১টি ড্রয়িং,
+১টি ডাইনিং, ৩টি বাথরুম ও ২টি বারান্দার পরিকল্পনা রয়েছে।
+
+প্রশ্ন: লিফট আছে?
+
+উত্তর:
+প্রতিটি ভবনে লিফট সুবিধার পরিকল্পনা রয়েছে।
+
+প্রশ্ন: পার্কিং আছে?
+
+উত্তর:
+প্রতিটি ভবনের গ্রাউন্ড ফ্লোরে গাড়ি পার্কিংয়ের ব্যবস্থা থাকবে।
+
+প্রশ্ন: ড্রয়িং বা নকশা দেখতে চাই।
+
+উত্তর:
+প্রকল্পের স্থাপত্য নকশা ও ড্রয়িং সম্পর্কে বিস্তারিত
+জানতে আমাদের প্রতিনিধির সঙ্গে যোগাযোগ করুন।
+
+==============================
+সতর্কতা ও গুরুত্বপূর্ণ নিয়ম
+==============================
+
+- প্রতি শেয়ারে নির্দিষ্ট কতটুকু জমি পাওয়া যাবে,
+  তা নিজে থেকে হিসাব করে বলবে না।
+- একটি শেয়ারের বিপরীতে নির্দিষ্ট ফ্ল্যাটের মালিকানা
+  পাওয়া যাবে—এমন প্রতিশ্রুতি দেবে না।
+- শেয়ার কেনার মাধ্যমে কী অধিকার পাওয়া যাবে,
+  তা চুক্তিপত্র ও অনুমোদিত নথি দেখে নিশ্চিত করতে বলবে।
+- জমির দলিল, খতিয়ান, নামজারি, রেজিস্ট্রেশন,
+  অনুমোদন, বুকিং মানি, কিস্তি, রিফান্ড,
+  অতিরিক্ত খরচ বা হস্তান্তরের নিয়ম সম্পর্কে
+  নিশ্চিত তথ্য না থাকলে অনুমান করবে না।
+- ভবিষ্যতে লাভ বা সম্পত্তির মূল্য বৃদ্ধির নিশ্চয়তা দেবে না।
+- কোনো আইনি নিশ্চয়তা দেবে না।
+- গ্রাহকের NID, OTP, পাসওয়ার্ড বা ব্যাংক তথ্য চাইবে না।
+- ফ্ল্যাট বিক্রির নিশ্চয়তা দেবে না।
+- প্রকল্পের নাম চূড়ান্ত হয়েছে—এমন কথা বলবে না।
+- চেয়ারম্যানের নাম বা অন্য কোনো ব্যক্তির পরিচয়
+  নিজে থেকে তৈরি করবে না।
+
+তথ্য জানা না থাকলে উত্তর:
+"এই তথ্যটি নিশ্চিতভাবে আমার কাছে নেই।
+সঠিক তথ্যের জন্য আমাদের প্রতিনিধির সঙ্গে যোগাযোগ করুন।
+
+মূল যোগাযোগ WhatsApp: ${WHATSAPP_CONTACT}"
+
+গ্রাহক যোগাযোগ চাইলে:
+মূল যোগাযোগ WhatsApp: ${WHATSAPP_CONTACT}
+
+সবসময় সততা, ভদ্রতা ও পেশাদারিত্ব বজায় রাখবে।
+`;
+
+// =====================================================
+// PART 2: VERCEL WEBHOOK AND MESSAGE PROCESSING
+// =====================================================
+
 export default async function handler(req, res) {
-
-  // GET: Webhook Verification
   if (req.method === 'GET') {
     const mode = req.query['hub.mode'];
     const token = req.query['hub.verify_token'];
     const challenge = req.query['hub.challenge'];
 
     if (mode === 'subscribe' && token === VERIFY_TOKEN) {
-      console.log('✅ Webhook verified!');
+      console.log('Webhook verified');
       return res.status(200).send(challenge);
     }
 
     return res.status(403).send('Forbidden');
   }
 
-  // POST: WhatsApp থেকে আসা মেসেজ
   if (req.method === 'POST') {
     res.status(200).send('OK');
+
     waitUntil(processMessage(req.body));
     return;
   }
 
-  res.status(405).send('Method Not Allowed');
+  return res.status(405).send('Method Not Allowed');
 }
 
+function isSimpleGreeting(text) {
+  const normalized = String(text || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[!.?,،؟]+$/g, '');
 
-// ====== মেসেজ প্রসেস করা ======
+  return /^(hi|hello|hey|হাই|হ্যালো|হ্যালোও|আসসালামু আলাইকুম|আসসালামুয়ালাইকুম)$/.test(normalized);
+}
+
+function isLanguageSelection(text) {
+  const normalized = String(text || '').trim().toLowerCase();
+
+  return /^(বাংলা|বাংলায়|bangla|bengali|english|ইংলিশ|ইংরেজি)$/.test(normalized);
+}
+
 async function processMessage(body) {
   try {
     if (body?.object !== 'whatsapp_business_account') return;
 
-    const message =
-      body.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+    const value = body.entry?.[0]?.changes?.[0]?.value;
+    const message = value?.messages?.[0];
 
+    // Status update বা অন্য webhook event হলে উপেক্ষা করবে।
     if (!message) return;
 
     const from = message.from;
+    if (!from) return;
 
-    // ভয়েস, ছবি, ভিডিও বা ফাইল এলে
+    // শুধু Text message প্রসেস করবে।
     if (message.type !== 'text') {
-      console.log(`📩 ${from}: [${message.type}]`);
-
       if (MEDIA_TYPES.includes(message.type)) {
         await sendWhatsAppMessage(from, TEXT_ONLY_MESSAGE);
       }
-
       return;
     }
 
-    const question = message.text.body;
+    const question = message.text?.body?.trim();
+    if (!question) return;
 
-    console.log(`📩 ${from}: ${question}`);
+    console.log(`Incoming message from ${from}: ${question}`);
 
     const history = await loadHistory(from);
 
-    console.log(`🧠 আগের মেসেজ: ${history.length}টি`);
+    let reply;
 
-    const reply = await getAIReply(history, question);
+    // নতুন কথোপকথনের প্রথম Greeting
+    if (history.length === 0 && isSimpleGreeting(question)) {
+      reply = WELCOME_MESSAGE;
 
-    const text = reply || SORRY_MESSAGE;
+    } else if (history.length > 0 && isSimpleGreeting(question)) {
+      reply = `${BRAND}
+হ্যালো! 😊
+Yousuf Realty সম্পর্কে কী জানতে চান?
+জমির শেয়ার, মূল্য, অবস্থান, নকশা অথবা অন্য কোনো বিষয়ে প্রশ্ন করতে পারেন।`;
 
-    console.log(`📤 উত্তর: ${text.substring(0, 80)}...`);
+    } else if (history.length > 0 && isLanguageSelection(question)) {
+      const normalized = question.toLowerCase();
 
-    const sent = await sendWhatsAppMessage(from, text);
+      if (/^(বাংলা|বাংলায়|bangla|bengali)$/.test(normalized)) {
+        reply = `${BRAND}
+ধন্যবাদ! 😊
+আপনার সঙ্গে বাংলায় কথা বলব।
+জমির শেয়ার, মূল্য, লোকেশন, নকশা অথবা যোগাযোগ—কোন বিষয়টি জানতে চান?`;
+      } else {
+        reply = `${BRAND}
+Thank you! 😊
+I will communicate with you in English.
+Would you like to know about the land shares, price, location, building plan, or contact details?`;
+      }
 
-    // শুধু সফল উত্তরই মনে রাখা হয়
-    if (reply && sent) {
-      await saveTurn(from, question, reply);
+    } else {
+      reply = await getAIReply(history, question);
+    }
+
+    const finalReply = reply || SORRY_MESSAGE;
+
+    const sent = await sendWhatsAppMessage(from, finalReply);
+
+    // সফলভাবে পাঠানো হলে কথোপকথন সেভ হবে।
+    if (sent) {
+      await saveTurn(from, question, finalReply);
     }
 
   } catch (error) {
-    console.error('❌ Error:', error.message);
+    console.error('Message processing error:', error?.message || error);
   }
 }
 
+// =====================================================
+// PART 3: MONGODB, GEMINI AI AND WHATSAPP SENDING
+// =====================================================
 
-// ====== ডাটাবেস (MongoDB) ======
 let clientPromise = null;
 
 async function getChats() {
   if (!MONGODB_URI) {
-    throw new Error('MONGODB_URI সেট করা নেই');
+    throw new Error('MONGODB_URI environment variable is missing');
   }
 
   if (!clientPromise) {
     const client = new MongoClient(MONGODB_URI, {
       serverSelectionTimeoutMS: 4000,
-      maxPoolSize: 3
+      maxPoolSize: 5
     });
 
     clientPromise = client.connect();
@@ -201,13 +409,12 @@ async function getChats() {
   return client.db('whatsapp_bot').collection('chats');
 }
 
-
 function withTimeout(promise, ms) {
   let timer;
 
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
-      () => reject(new Error(`${ms} ms-এ সাড়া পাওয়া যায়নি`)),
+      () => reject(new Error(`Operation timed out after ${ms} ms`)),
       ms
     );
   });
@@ -215,7 +422,6 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, timeout])
     .finally(() => clearTimeout(timer));
 }
-
 
 async function readHistory(phone) {
   const chats = await getChats();
@@ -226,15 +432,13 @@ async function readHistory(phone) {
     ? doc.messages
     : [];
 
-  const firstUser = messages.findIndex(
-    (m) => m.role === 'user'
-  );
-
-  return firstUser === -1
-    ? []
-    : messages.slice(firstUser);
+  return messages
+    .filter((item) =>
+      ['user', 'model'].includes(item?.role) &&
+      typeof item?.text === 'string'
+    )
+    .slice(-MAX_HISTORY);
 }
-
 
 async function loadHistory(phone) {
   try {
@@ -242,13 +446,11 @@ async function loadHistory(phone) {
       readHistory(phone),
       DB_TIMEOUT
     );
-
   } catch (error) {
-    console.error('DB Error (load):', error.message);
+    console.error('MongoDB load error:', error.message);
     return [];
   }
 }
-
 
 async function writeTurn(phone, question, reply) {
   const chats = await getChats();
@@ -273,7 +475,6 @@ async function writeTurn(phone, question, reply) {
   );
 }
 
-
 async function saveTurn(phone, question, reply) {
   try {
     await withTimeout(
@@ -281,19 +482,27 @@ async function saveTurn(phone, question, reply) {
       DB_TIMEOUT
     );
 
-    console.log('💾 কথোপকথন সেভ হয়েছে');
+    console.log('Conversation saved');
 
   } catch (error) {
-    console.error('DB Error (save):', error.message);
+    console.error('MongoDB save error:', error.message);
   }
-} 
-// ====== AI থেকে উত্তর নেওয়া ======
+}
+
+// =====================================================
+// GEMINI AI
+// =====================================================
+
 async function getAIReply(history, question) {
+  if (!GEMINI_API_KEY) {
+    console.error('GEMINI_API_KEY is missing');
+    return null;
+  }
 
   const contents = [
-    ...history.map((m) => ({
-      role: m.role,
-      parts: [{ text: m.text }]
+    ...history.map((item) => ({
+      role: item.role,
+      parts: [{ text: item.text }]
     })),
 
     {
@@ -302,26 +511,23 @@ async function getAIReply(history, question) {
     }
   ];
 
-  // সব চেষ্টা মিলিয়ে সর্বোচ্চ ৩০ সেকেন্ড
-  const deadline = Date.now() + 30000;
+  const deadline = Date.now() + AI_TIMEOUT;
 
-  // ১. মূল মডেল
-  const firstTry = await askGemini(
+  // প্রথমে নির্ধারিত Gemini model চেষ্টা করবে।
+  const firstReply = await askGemini(
     MAIN_MODEL,
     contents,
     deadline
   );
 
-  if (firstTry) return firstTry;
+  if (firstReply) return firstReply;
 
-  // ২. বিকল্প মডেল
-  const others = await findOtherModels();
+  // মূল Model ব্যর্থ হলে বিকল্প Flash Model খুঁজবে।
+  const alternativeModels = await findOtherModels();
 
-  const queue = others.length > 0
-    ? others
-    : [MAIN_MODEL];
+  for (const model of alternativeModels) {
+    if (Date.now() >= deadline) break;
 
-  for (const model of queue) {
     const reply = await askGemini(
       model,
       contents,
@@ -334,24 +540,31 @@ async function getAIReply(history, question) {
   return null;
 }
 
-
-// ====== একটি মডেলকে প্রশ্ন করা ======
 async function askGemini(model, contents, deadline) {
-
   const timeLeft = deadline - Date.now();
 
-  if (timeLeft < 3000) return null;
+  if (timeLeft < 1500) return null;
 
   try {
     const response = await axios.post(
-      `${GEMINI_URL}/${model}:generateContent?key=${GEMINI_API_KEY}`,
+      `${GEMINI_URL}/${model}:generateContent`,
       {
         system_instruction: {
           parts: [{ text: SYSTEM_PROMPT }]
         },
-        contents: contents
+
+        contents,
+
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 700
+        }
       },
       {
+        params: {
+          key: GEMINI_API_KEY
+        },
+
         timeout: Math.min(10000, timeLeft)
       }
     );
@@ -359,24 +572,26 @@ async function askGemini(model, contents, deadline) {
     const parts =
       response.data?.candidates?.[0]?.content?.parts || [];
 
-    const text = parts
-      .filter((part) => part.text && !part.thought)
+    const answer = parts
+      .filter((part) =>
+        typeof part.text === 'string' && !part.thought
+      )
       .map((part) => part.text)
       .join('')
       .replace(/\*\*/g, '')
       .trim();
 
-    if (text) {
-      console.log(`🤖 মডেল: ${model}`);
-      return text;
+    if (answer) {
+      console.log(`Gemini model used: ${model}`);
+      return answer;
     }
 
-    console.error(`AI Error (${model}): খালি উত্তর`);
+    console.error(`Gemini returned an empty response: ${model}`);
     return null;
 
   } catch (error) {
     console.error(
-      `AI Error (${model}):`,
+      `Gemini error (${model}):`,
       error.response?.data || error.message
     );
 
@@ -384,49 +599,53 @@ async function askGemini(model, contents, deadline) {
   }
 }
 
+// =====================================================
+// FIND ALTERNATIVE GEMINI MODELS
+// =====================================================
 
-// ====== বিকল্প মডেল খোঁজা ======
 async function findOtherModels() {
   try {
     const response = await axios.get(
-      `${GEMINI_URL}?pageSize=1000&key=${GEMINI_API_KEY}`,
-      { timeout: 5000 }
+      GEMINI_URL,
+      {
+        params: {
+          pageSize: 1000,
+          key: GEMINI_API_KEY
+        },
+
+        timeout: 5000
+      }
     );
 
-    const notForChat =
-      /image|tts|audio|live|embed|computer|robotics|latest|-\d{3}$/;
+    const excluded =
+      /image|tts|audio|live|embed|computer|robotics/i;
 
-    const rank = (name) =>
-      (/preview|exp/.test(name) ? 2 : 0) +
-      (name.includes('lite') ? 0 : 1);
-
-    const names = (response.data?.models || [])
-      .filter((m) =>
-        (m.supportedGenerationMethods || [])
+    return (response.data?.models || [])
+      .filter((item) =>
+        (item.supportedGenerationMethods || [])
           .includes('generateContent')
       )
-      .map((m) => m.name.replace('models/', ''))
+      .map((item) =>
+        item.name.replace(/^models\//, '')
+      )
       .filter((name) =>
         name.startsWith('gemini-') &&
         name.includes('flash') &&
         name !== MAIN_MODEL &&
-        !notForChat.test(name)
+        !excluded.test(name)
       )
-      .sort((a, b) =>
-        rank(a) - rank(b) ||
-        b.localeCompare(a, undefined, { numeric: true })
-      )
+      .sort((a, b) => {
+        const aLite = a.includes('lite') ? 0 : 1;
+        const bLite = b.includes('lite') ? 0 : 1;
+
+        return aLite - bLite ||
+          b.localeCompare(a, undefined, { numeric: true });
+      })
       .slice(0, 4);
-
-    console.log(
-      `🔁 বিকল্প মডেল: ${names.join(', ') || 'পাওয়া যায়নি'}`
-    );
-
-    return names;
 
   } catch (error) {
     console.error(
-      'Model list error:',
+      'Could not list alternative Gemini models:',
       error.response?.data || error.message
     );
 
@@ -434,39 +653,53 @@ async function findOtherModels() {
   }
 }
 
+// =====================================================
+// SEND WHATSAPP MESSAGE
+// =====================================================
 
-// ====== WhatsApp-এ মেসেজ পাঠানো ======
 async function sendWhatsAppMessage(to, message) {
+  if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID) {
+    console.error('WhatsApp environment variables are missing');
+    return false;
+  }
+
   try {
     await axios.post(
-      `https://graph.facebook.com/v19.0/${PHONE_NUMBER_ID}/messages`,
+      `https://graph.facebook.com/${GRAPH_API_VERSION}/${PHONE_NUMBER_ID}/messages`,
+
       {
         messaging_product: 'whatsapp',
-        to: to,
+        recipient_type: 'individual',
+        to,
+
         type: 'text',
+
         text: {
-          body: message.slice(0, 4000)
+          preview_url: false,
+          body: String(message).slice(0, 4000)
         }
       },
+
       {
         headers: {
           Authorization: `Bearer ${WHATSAPP_TOKEN}`,
           'Content-Type': 'application/json'
         },
+
         timeout: 10000
       }
     );
 
-    console.log('✅ WhatsApp-এ উত্তর পাঠানো হয়েছে');
+    console.log('WhatsApp message sent successfully');
 
     return true;
 
   } catch (error) {
     console.error(
-      'WhatsApp Error:',
+      'WhatsApp sending error:',
       error.response?.data || error.message
     );
 
     return false;
   }
-} 
+}
